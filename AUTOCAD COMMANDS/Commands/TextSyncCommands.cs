@@ -111,6 +111,12 @@ namespace AUTOCAD_COMMANDS
 
                     int replacedCount = 0;
                     int matchedCount = 0;
+                    int shortReplacedCount = 0;
+                    int shortMatchedCount = 0;
+
+                    // Chữ khắc rút gọn (bỏ tên đại lý) tương ứng với text gốc:
+                    // 134-110.12.HAIQUAN-2 -> 134-110.12-2. Null nếu text gốc không đúng cấu trúc.
+                    TryBuildShortOrderName(payload.PlainText, out string shortText);
 
                     foreach (ObjectId objectId in targetIds)
                     {
@@ -126,8 +132,25 @@ namespace AUTOCAD_COMMANDS
                             continue;
                         }
 
-                        if (!TryGetPlainText(entity, out string existingText) ||
-                            !(OrderNameRegex.IsMatch(existingText) ||
+                        if (!TryGetPlainText(entity, out string existingText))
+                        {
+                            continue;
+                        }
+
+                        // Text đích dạng rút gọn LỆNH-ĐƠN.THÁNG[-SỐ BỘ] -> đổi sang dạng rút gọn của text gốc.
+                        if (shortText != null && ShortOrderNameRegex.IsMatch(existingText))
+                        {
+                            shortMatchedCount++;
+                            if (objectId != sourceResult.ObjectId &&
+                                ReplaceWithShortText(entity, existingText.Trim(), shortText))
+                            {
+                                shortReplacedCount++;
+                            }
+
+                            continue;
+                        }
+
+                        if (!(OrderNameRegex.IsMatch(existingText) ||
                               string.Equals(existingText.Trim(), "DDD", StringComparison.Ordinal)))
                         {
                             continue;
@@ -165,6 +188,12 @@ namespace AUTOCAD_COMMANDS
 
                     ed.WriteMessage(
                         $"\nTT_TEXT_CHANGE_5: đã đổi nội dung {replacedCount} text (lọc được {matchedCount} text là tên đơn hàng dạng LỆNH-ĐƠN.THÁNG.TÊN).");
+
+                    if (shortText != null)
+                    {
+                        ed.WriteMessage(
+                            $"\nTT_TEXT_CHANGE_5: đã đổi {shortReplacedCount} text rút gọn thành \"{shortText}\" (lọc được {shortMatchedCount} text dạng LỆNH-ĐƠN.THÁNG[-SỐ BỘ]).");
+                    }
                 }
             }
             finally
@@ -176,169 +205,34 @@ namespace AUTOCAD_COMMANDS
             }
         }
 
-        // ======================================================
-        // TT_TEXT_CHANGE_5_SHORT
-        // Giống TT_TEXT_CHANGE_5 nhưng dành cho chữ khắc RÚT GỌN (bỏ tên đại lý):
-        //   Tên đầy đủ : 134-110.12.HAIQUAN      -> rút gọn 134-110.12
-        //                134-110.12.HAIQUAN-2    -> rút gọn 134-110.12-2
-        // Flow:
-        // 1. Chọn text gốc (dạng đầy đủ hoặc dạng rút gọn đều được).
-        // 2. Quét vùng text đích hoặc dùng PickFirst.
-        // 3. Chỉ lọc các text dạng rút gọn LỆNH-ĐƠN.THÁNG[-SỐ BỘ] (hoặc "DDD")
-        //    rồi thay bằng dạng rút gọn tương ứng của text gốc.
-        // Lệnh cũ TT_TEXT_CHANGE_5 giữ nguyên, không bị ảnh hưởng.
-        // ======================================================
-        [CommandMethod("TT_TEXT_CHANGE_5_SHORT", CommandFlags.UsePickSet)]
-        public void SyncShortOrderTextContent()
+        // Đổi 1 text rút gọn sang nội dung rút gọn mới. Trả về true nếu có thay đổi.
+        // MText: chỉ thay đúng đoạn chữ cũ trong Contents để giữ định dạng.
+        private static bool ReplaceWithShortText(Entity entity, string oldText, string shortText)
         {
-            const string cmdName = "TT_TEXT_CHANGE_5_SHORT";
-
-            Document doc = Application.DocumentManager.MdiActiveDocument;
-            if (doc == null)
+            if (string.Equals(oldText, shortText, StringComparison.Ordinal))
             {
-                return;
+                return false;
             }
 
-            Editor ed = doc.Editor;
-            Database db = doc.Database;
-            ObjectId[] targetIds = TryConsumePickFirst(ed);
+            entity.UpgradeOpen();
 
-            if (targetIds != null && targetIds.Length > 0)
+            if (entity is DBText dbText)
             {
-                ed.WriteMessage(
-                    $"\n{cmdName}: dùng {targetIds.Length} đối tượng PickFirst đã chọn sẵn.");
+                dbText.TextString = shortText;
+                return true;
             }
 
-            PromptEntityOptions sourceOptions =
-                new PromptEntityOptions("\nChọn text gốc (tên đầy đủ hoặc rút gọn): ");
-            sourceOptions.SetRejectMessage("\nChỉ hỗ trợ DBText hoặc MText.");
-            sourceOptions.AddAllowedClass(typeof(DBText), true);
-            sourceOptions.AddAllowedClass(typeof(MText), true);
-
-            PromptEntityResult sourceResult = ed.GetEntity(sourceOptions);
-            if (sourceResult.Status != PromptStatus.OK)
+            if (entity is MText mText)
             {
-                return;
+                string contents = mText.Contents ?? string.Empty;
+                int index = contents.IndexOf(oldText, StringComparison.Ordinal);
+                mText.Contents = index >= 0
+                    ? contents.Substring(0, index) + shortText + contents.Substring(index + oldText.Length)
+                    : shortText;
+                return true;
             }
 
-            object previousSelectionOffscreen = null;
-
-            try
-            {
-                previousSelectionOffscreen = Application.GetSystemVariable("SELECTIONOFFSCREEN");
-                Application.SetSystemVariable("SELECTIONOFFSCREEN", 2);
-
-                string shortText = null;
-                using (Transaction tr = db.TransactionManager.StartTransaction())
-                {
-                    Entity sourceEntity =
-                        tr.GetObject(sourceResult.ObjectId, OpenMode.ForRead) as Entity;
-                    if (sourceEntity != null &&
-                        TryGetPlainText(sourceEntity, out string sourceText))
-                    {
-                        TryBuildShortOrderName(sourceText, out shortText);
-                    }
-
-                    tr.Commit();
-                }
-
-                if (string.IsNullOrEmpty(shortText))
-                {
-                    ed.WriteMessage(
-                        "\nText gốc không đúng cấu trúc LỆNH-ĐƠN.THÁNG.TÊN[-SỐ BỘ] hoặc LỆNH-ĐƠN.THÁNG[-SỐ BỘ].");
-                    return;
-                }
-
-                ed.WriteMessage($"\n{cmdName}: nội dung rút gọn mới = \"{shortText}\".");
-
-                if (targetIds == null || targetIds.Length == 0)
-                {
-                    PromptSelectionResult selectionResult =
-                        PromptForSelection(ed, "\nQuét chọn vùng có text rút gọn cần đổi nội dung: ");
-                    if (selectionResult.Status != PromptStatus.OK || selectionResult.Value == null)
-                    {
-                        return;
-                    }
-
-                    targetIds = selectionResult.Value.GetObjectIds();
-                }
-
-                ReplaceShortOrderTexts(db, ed, cmdName, sourceResult.ObjectId, targetIds, shortText);
-            }
-            finally
-            {
-                if (previousSelectionOffscreen != null)
-                {
-                    Application.SetSystemVariable("SELECTIONOFFSCREEN", previousSelectionOffscreen);
-                }
-            }
-        }
-
-        private static void ReplaceShortOrderTexts(
-            Database db,
-            Editor ed,
-            string cmdName,
-            ObjectId sourceId,
-            ObjectId[] targetIds,
-            string shortText)
-        {
-            int replacedCount = 0;
-            int matchedCount = 0;
-
-            using (Transaction tr = db.TransactionManager.StartTransaction())
-            {
-                foreach (ObjectId objectId in targetIds)
-                {
-                    if (objectId.IsNull || objectId == sourceId)
-                    {
-                        continue;
-                    }
-
-                    Entity entity = tr.GetObject(objectId, OpenMode.ForRead) as Entity;
-                    if (entity == null ||
-                        !TryGetPlainText(entity, out string existingText))
-                    {
-                        continue;
-                    }
-
-                    string trimmed = existingText.Trim();
-                    if (!(ShortOrderNameRegex.IsMatch(trimmed) ||
-                          string.Equals(trimmed, "DDD", StringComparison.Ordinal)))
-                    {
-                        continue;
-                    }
-
-                    matchedCount++;
-
-                    if (string.Equals(trimmed, shortText, StringComparison.Ordinal))
-                    {
-                        continue;
-                    }
-
-                    entity.UpgradeOpen();
-
-                    if (entity is DBText dbText)
-                    {
-                        dbText.TextString = shortText;
-                        replacedCount++;
-                    }
-                    else if (entity is MText mText)
-                    {
-                        // Giữ định dạng MText nếu nội dung cũ nằm nguyên trong Contents.
-                        string contents = mText.Contents ?? string.Empty;
-                        int index = contents.IndexOf(trimmed, StringComparison.Ordinal);
-                        mText.Contents = index >= 0
-                            ? contents.Substring(0, index) + shortText + contents.Substring(index + trimmed.Length)
-                            : shortText;
-                        replacedCount++;
-                    }
-                }
-
-                tr.Commit();
-            }
-
-            ed.WriteMessage(
-                $"\n{cmdName}: đã đổi nội dung {replacedCount} text (lọc được {matchedCount} text rút gọn dạng LỆNH-ĐƠN.THÁNG[-SỐ BỘ]).");
+            return false;
         }
 
         // Dạng rút gọn: LỆNH-ĐƠN.THÁNG[-SỐ BỘ], ví dụ 134-110.12 hoặc 134-110.12-2.

@@ -164,14 +164,7 @@
     4.  Thay đổi nội dung của các text đã lọc cho giống với text mẫu.
 *   **Lưu ý:** Lệnh cố gắng giữ lại định dạng của `MText` khi sao chép.
 
-#### `TT_TEXT_CHANGE_5_SHORT` (Text Sync – chữ khắc rút gọn)
-*   **File:** `Commands/TextSyncCommands.cs`
-*   **Chức năng:** Đổi các chữ khắc **rút gọn** (bỏ tên đại lý) sang tên đơn mới. Lệnh `TT_TEXT_CHANGE_5` cũ giữ nguyên.
-*   **Cách hoạt động:**
-    1.  Chọn text gốc: dạng đầy đủ `134-110.12.HAIQUAN-2` hoặc rút gọn `134-110.12-2` đều được → tự quy về rút gọn `134-110.12-2`.
-    2.  Quét vùng text đích (hỗ trợ `PickFirst`).
-    3.  Chỉ lọc text đúng dạng rút gọn `LỆNH-ĐƠN.THÁNG[-SỐ BỘ]` (hoặc `DDD`), tên đầy đủ không bị đụng tới.
-    4.  Thay nội dung bằng chuỗi rút gọn của text gốc.
+*   **Chữ khắc rút gọn (cùng lệnh):** nếu trong vùng chọn có text dạng rút gọn `LỆNH-ĐƠN.THÁNG[-SỐ BỘ]` (bỏ tên đại lý, ví dụ `134-110.12-2`), lệnh tự đổi nó sang dạng rút gọn của text gốc: text gốc `134-110.12.HAIQUAN-2` → text rút gọn thành `134-110.12-2`. Text tên đầy đủ vẫn được đổi như cũ.
 
 #### `SLL` (Change SL theo số bộ)
 *   **File:** `Commands/SllChangeSlBoCommands.cs`, `Commands/SllChangeSlBoForm.cs`
