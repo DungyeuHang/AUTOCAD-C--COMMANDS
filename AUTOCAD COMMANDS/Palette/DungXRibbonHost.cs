@@ -1605,6 +1605,14 @@ namespace AUTOCAD_COMMANDS
                     "Copy text content onto other text objects with height 5.",
                     "TT",
                     tile, more, IconGlyph.TextSync),
+                ["TT_TEXT_CHANGE_5_SHORT"] = new RibbonCommandStyle(
+                    "Text Sync Short",
+                    "Text Sync\nShort",
+                    "Text Short",
+                    "TS",
+                    "Replace short order texts (ORDER-NO.MONTH[-SET]) with the short form of the source text.",
+                    "TT",
+                    tile, more, IconGlyph.TextSync),
                 ["SDXYSETTINGS"] = new RibbonCommandStyle(
                     "Dim XY Settings",
                     "Dim XY\nSettings",
