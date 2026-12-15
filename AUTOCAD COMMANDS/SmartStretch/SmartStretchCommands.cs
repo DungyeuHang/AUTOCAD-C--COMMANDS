@@ -72,8 +72,8 @@ namespace AUTOCAD_COMMANDS
             {
                 PromptStringOptions sourceOptions =
                     new PromptStringOptions(
-                        $"\n{commandLabel}: chọn nguồn L [L/X/C/C2] <{FormatLength(length)}> " +
-                        "(Enter dùng giá trị đã lưu, X=L/2, C2=Calc/2): ")
+                        $"\n{commandLabel}: chọn nguồn L [số/L/X/xN/C/C2] <{FormatLength(length)}> " +
+                        "(Enter dùng giá trị đã lưu, X=L/2, xN=L*N vd x2/x0.5/x-1, C2=Calc/2): ")
                     {
                         AllowSpaces = false,
                         UseDefaultValue = false
@@ -113,6 +113,18 @@ namespace AUTOCAD_COMMANDS
                     }
 
                     ed.WriteMessage("\nL không được bằng 0.");
+                    continue;
+                }
+
+                // xN / XN: nhân L đang lưu với N (N có thể thập phân hoặc âm, vd x2, x0.1, x2.5, x-1).
+                // "X" đơn lẻ vẫn giữ nghĩa cũ là L/2 (xử lý bên dưới).
+                if (IsLengthMultiplierInput(input))
+                {
+                    if (TryApplyLengthMultiplier(ed, input, ref length, commandLabel))
+                    {
+                        return true;
+                    }
+
                     continue;
                 }
 
@@ -398,7 +410,7 @@ namespace AUTOCAD_COMMANDS
                 string message;
                 if (allowInteractiveLengthOverride)
                 {
-                    message = $"\nChọn điểm đầu hoặc [L/X/C/C2] <{FormatLength(length)}>, Space/Enter để kết thúc (X=L/2, C2=Calc/2): ";
+                    message = $"\nChọn điểm đầu hoặc [L/X/xN/C/C2] <{FormatLength(length)}>, Space/Enter để kết thúc (X=L/2, xN=L*N, C2=Calc/2): ";
                 }
                 else
                 {
@@ -413,6 +425,8 @@ namespace AUTOCAD_COMMANDS
                     startPointOptions.Keywords.Add("X");
                     startPointOptions.Keywords.Add("C");
                     startPointOptions.Keywords.Add("C2");
+                    // Cho phép gõ tự do để nhận xN (trả về dưới dạng Keyword).
+                    startPointOptions.AllowArbitraryInput = true;
                 }
 
                 PromptPointResult startResult = ed.GetPoint(startPointOptions);
@@ -450,6 +464,14 @@ namespace AUTOCAD_COMMANDS
                     else if (string.Equals(keyword, "C2", StringComparison.OrdinalIgnoreCase))
                     {
                         TryUseHalfCalculatorLength(ed, ref length, commandLabel);
+                    }
+                    else if (IsLengthMultiplierInput(keyword))
+                    {
+                        TryApplyLengthMultiplier(ed, keyword, ref length, commandLabel);
+                    }
+                    else
+                    {
+                        ed.WriteMessage($"\nKhông hiểu \"{keyword}\". Dùng L/X/xN/C/C2 hoặc chọn điểm.");
                     }
 
                     continue;
@@ -499,6 +521,53 @@ namespace AUTOCAD_COMMANDS
                 return false;
             }
 
+            return true;
+        }
+
+        // xN / XN (không phân biệt hoa thường): input bắt đầu bằng x và còn ký tự phía sau.
+        // "X" đơn lẻ không tính (đó là L/2).
+        internal static bool IsLengthMultiplierInput(string input)
+        {
+            if (string.IsNullOrWhiteSpace(input))
+            {
+                return false;
+            }
+
+            string trimmed = input.Trim();
+            return trimmed.Length > 1 && (trimmed[0] == 'x' || trimmed[0] == 'X');
+        }
+
+        // Nhân L hiện tại với N (N có thể thập phân/âm: x2, x0.1, x2.5, x2,5, x-1).
+        // Thành công thì lưu L mới làm giá trị last.
+        internal static bool TryApplyLengthMultiplier(
+            Editor ed,
+            string input,
+            ref double length,
+            string commandLabel)
+        {
+            string factorText = input.Trim().Substring(1).Trim().Replace(',', '.');
+            if (!double.TryParse(factorText, NumberStyles.Float, CultureInfo.InvariantCulture, out double factor) ||
+                double.IsNaN(factor) ||
+                double.IsInfinity(factor))
+            {
+                ed.WriteMessage($"\nKhông hiểu hệ số \"{input.Trim()}\". Dùng dạng xN, vd x2, x0.5, x-1.");
+                return false;
+            }
+
+            double multipliedLength = length * factor;
+            if (Math.Abs(multipliedLength) <= ComparisonTolerance ||
+                double.IsInfinity(multipliedLength) ||
+                double.IsNaN(multipliedLength))
+            {
+                ed.WriteMessage("\nL x N không hợp lệ (kết quả không được bằng 0).");
+                return false;
+            }
+
+            double previousLength = length;
+            length = multipliedLength;
+            SmartStretchSettingsStore.SaveLength(length);
+            ed.WriteMessage(
+                $"\n{commandLabel}: cập nhật L = {FormatLength(previousLength)} x {FormatLength(factor)} = {FormatLength(length)}.");
             return true;
         }
 
@@ -582,14 +651,16 @@ namespace AUTOCAD_COMMANDS
                     PromptPointOptions firstCornerOptions =
                         new PromptPointOptions(
                             windows.Count == 0
-                                ? $"\nChọn góc đầu crossing window hoặc [L/X/C/C2] <{FormatLength(length)}>, Space/Enter để thoát (X=L/2, C2=Calc/2): "
-                                : $"\nChọn góc đầu crossing window tiếp theo hoặc [L/X/C/C2] <{FormatLength(length)}>, Space/Enter để stretch (X=L/2, C2=Calc/2): ");
+                                ? $"\nChọn góc đầu crossing window hoặc [L/X/xN/C/C2] <{FormatLength(length)}>, Space/Enter để thoát (X=L/2, xN=L*N, C2=Calc/2): "
+                                : $"\nChọn góc đầu crossing window tiếp theo hoặc [L/X/xN/C/C2] <{FormatLength(length)}>, Space/Enter để stretch (X=L/2, xN=L*N, C2=Calc/2): ");
                     firstCornerOptions.AllowNone = true;
                     firstCornerOptions.AppendKeywordsToMessage = false;
                     firstCornerOptions.Keywords.Add("L");
                     firstCornerOptions.Keywords.Add("X");
                     firstCornerOptions.Keywords.Add("C");
                     firstCornerOptions.Keywords.Add("C2");
+                    // Cho phép gõ tự do để nhận xN (trả về dưới dạng Keyword).
+                    firstCornerOptions.AllowArbitraryInput = true;
 
                     PromptPointResult firstCornerResult = ed.GetPoint(firstCornerOptions);
                     if (firstCornerResult.Status == PromptStatus.Keyword)
@@ -628,6 +699,14 @@ namespace AUTOCAD_COMMANDS
                         else if (string.Equals(keyword, "C2", StringComparison.OrdinalIgnoreCase))
                         {
                             TryUseHalfCalculatorLength(ed, ref length, commandLabel);
+                        }
+                        else if (IsLengthMultiplierInput(keyword))
+                        {
+                            TryApplyLengthMultiplier(ed, keyword, ref length, commandLabel);
+                        }
+                        else
+                        {
+                            ed.WriteMessage($"\nKhông hiểu \"{keyword}\". Dùng L/X/xN/C/C2 hoặc quét window.");
                         }
 
                         continue;
