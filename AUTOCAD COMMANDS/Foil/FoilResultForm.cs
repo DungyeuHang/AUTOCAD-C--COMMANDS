@@ -238,19 +238,48 @@ namespace AUTOCAD_COMMANDS
             string f = s.DisplayFormat;
             CultureInfo ci = CultureInfo.InvariantCulture;
 
+            // Hai phuong an MOT PHIA duoc goi ten theo kich thuoc phoi (NHO / LON) thay vi
+            // "A / B - dao nguoc": nguoi dung biet ngay minh dang chon cai gi.
+            FoilFlatPatternResult left = ResultFor(FoilThicknessCompensationMode.TurnLeft);
+            FoilFlatPatternResult right = ResultFor(FoilThicknessCompensationMode.TurnRight);
+            bool leftIsSmaller = true;
+            if (left != null && left.IsUsable && right != null && right.IsUsable)
+            {
+                leftIsSmaller = FoilFlatPatternCalculator.CompareBlankSize(left, right) <= 0;
+            }
+            else if (left == null || !left.IsUsable)
+            {
+                leftIsSmaller = false;
+            }
+
+            FoilThicknessCompensationMode smallerMode = leftIsSmaller
+                ? FoilThicknessCompensationMode.TurnLeft
+                : FoilThicknessCompensationMode.TurnRight;
+            FoilThicknessCompensationMode largerMode = leftIsSmaller
+                ? FoilThicknessCompensationMode.TurnRight
+                : FoilThicknessCompensationMode.TurnLeft;
+
             FoilThicknessCompensationMode[] modes =
             {
                 FoilThicknessCompensationMode.None,
-                FoilThicknessCompensationMode.TurnLeft,
-                FoilThicknessCompensationMode.TurnRight,
+                smallerMode,
+                largerMode,
                 FoilThicknessCompensationMode.AllBends
+            };
+
+            FoilBlankSizePreference?[] preferences =
+            {
+                null,
+                FoilBlankSizePreference.Smaller,
+                FoilBlankSizePreference.Larger,
+                null
             };
 
             string[] labels =
             {
                 "Khong cong",
-                "Mot phia  (A)",
-                "Mot phia  (B - dao nguoc)",
+                "Mot phia - PHOI NHO",
+                "Mot phia - PHOI LON",
                 "TAT CA cac goc"
             };
 
@@ -269,6 +298,7 @@ namespace AUTOCAD_COMMANDS
                 _cboCompensation.Items.Add(new CompensationChoice
                 {
                     Mode = modes[i],
+                    Preference = preferences[i],
                     Text = string.Format(
                         ci, "{0,-26} -> phoi {1,-12} ({2} vong tron)", labels[i], width, circles)
                 });
@@ -340,6 +370,12 @@ namespace AUTOCAD_COMMANDS
                 return;
             }
 
+            // Ghi nho lua chon NHO / LON de lan sau mo lenh da dung san.
+            if (choice.Preference.HasValue && updated.Settings != null)
+            {
+                updated.Settings.BlankSizePreference = choice.Preference.Value;
+            }
+
             _result = updated;
             FillContent();
         }
@@ -347,6 +383,8 @@ namespace AUTOCAD_COMMANDS
         private sealed class CompensationChoice
         {
             public FoilThicknessCompensationMode Mode { get; set; }
+
+            public FoilBlankSizePreference? Preference { get; set; }
 
             public string Text { get; set; }
 
@@ -812,12 +850,18 @@ namespace AUTOCAD_COMMANDS
 
             float lastLabelY = float.MinValue;
 
+            // Huong chan duoc to DO: theo so luong (huong NHIEU) neu bat, nguoc lai la UP.
+            FoilSettings drawSettings = _result.Settings ?? new FoilSettings();
+            FoilBendDirection redDirection = drawSettings.ColorByBendCount
+                ? _result.MajorityDirection
+                : FoilBendDirection.Up;
+
             foreach (FoilBendInfo bend in _result.Bends)
             {
                 // V = 0 ve o DAY hinh chu nhat, nen doi truc khi ve len man hinh.
                 float y = y0 + blankH - (float)(bend.FlatPosition * scale);
 
-                Color color = bend.Direction == FoilBendDirection.Up
+                Color color = bend.Direction == redDirection
                     ? Color.FromArgb(255, 80, 80)
                     : Color.FromArgb(150, 150, 150);
 

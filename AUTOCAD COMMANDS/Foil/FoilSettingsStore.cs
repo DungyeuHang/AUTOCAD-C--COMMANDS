@@ -88,6 +88,9 @@ namespace AUTOCAD_COMMANDS
                             case "ThicknessCompensation":
                                 if (Enum.TryParse(val, out FoilThicknessCompensationMode thickComp)) settings.ThicknessCompensation = thickComp;
                                 break;
+                            case "BlankSizePreference":
+                                if (Enum.TryParse(val, out FoilBlankSizePreference sizePref)) settings.BlankSizePreference = sizePref;
+                                break;
                             case "Method":
                                 if (Enum.TryParse(val, out FoilBendMethod method)) settings.Method = method;
                                 break;
@@ -141,6 +144,9 @@ namespace AUTOCAD_COMMANDS
                                 break;
                             case "BendLineMode":
                                 if (Enum.TryParse(val, out FoilBendLineMode lineMode)) settings.BendLineMode = lineMode;
+                                break;
+                            case "ColorByBendCount":
+                                if (bool.TryParse(val, out bool colorByCount)) settings.ColorByBendCount = colorByCount;
                                 break;
                             case "DrawBendSteps":
                                 if (bool.TryParse(val, out bool drawSteps)) settings.DrawBendSteps = drawSteps;
@@ -289,6 +295,7 @@ namespace AUTOCAD_COMMANDS
                     sb.AppendLine("Thickness\t" + settings.Thickness.ToString(ci));
                     sb.AppendLine("InsideRadius\t" + settings.InsideRadius.ToString(ci));
                     sb.AppendLine("ThicknessCompensation	" + settings.ThicknessCompensation);
+                    sb.AppendLine("BlankSizePreference\t" + settings.BlankSizePreference);
                     sb.AppendLine("Method\t" + settings.Method);
                     sb.AppendLine("KFactor\t" + settings.KFactor.ToString(ci));
                     sb.AppendLine("CustomFactor\t" + settings.CustomFactor.ToString(ci));
@@ -306,6 +313,7 @@ namespace AUTOCAD_COMMANDS
                     sb.AppendLine("BendUpColorIndex\t" + settings.BendUpColorIndex.ToString(ci));
                     sb.AppendLine("BendDownColorMode\t" + settings.BendDownColorMode);
                     sb.AppendLine("BendDownColorIndex\t" + settings.BendDownColorIndex.ToString(ci));
+                    sb.AppendLine("ColorByBendCount\t" + settings.ColorByBendCount);
                     sb.AppendLine("BendLineMode\t" + settings.BendLineMode);
                     sb.AppendLine("DrawBendSteps	" + settings.DrawBendSteps);
                     sb.AppendLine("BendSequenceOrder	" + settings.BendSequenceOrder);

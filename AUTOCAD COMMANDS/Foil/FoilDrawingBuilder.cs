@@ -132,6 +132,7 @@ namespace AUTOCAD_COMMANDS
             drawResult.OutlineId = outline.ObjectId;
 
             // ---- 2. Duong chan ----
+            FoilBendDirection majority = result.MajorityDirection;
             foreach (FoilBendLineGeometry bendLine in geometry.BendLines)
             {
                 Line line = new Line(
@@ -140,7 +141,7 @@ namespace AUTOCAD_COMMANDS
                 line.SetDatabaseDefaults(db);
                 line.LayerId = bendLayerId;
 
-                ApplyBendColor(line, bendLine.Bend.Direction, settings);
+                ApplyBendColor(line, bendLine.Bend.Direction, majority, settings);
 
                 space.AppendEntity(line);
                 tr.AddNewlyCreatedDBObject(line, true);
@@ -166,7 +167,7 @@ namespace AUTOCAD_COMMANDS
             // ---- 3. Day hinh trinh tu cac buoc chan ----
             if (geometry.Steps.Count > 0)
             {
-                DrawBendSteps(db, tr, space, geometry, settings, elevation, drawResult);
+                DrawBendSteps(db, tr, space, geometry, settings, elevation, drawResult, majority);
             }
 
             return drawResult;
@@ -188,7 +189,8 @@ namespace AUTOCAD_COMMANDS
             FoilFlatPatternGeometry geometry,
             FoilSettings settings,
             double elevation,
-            FoilDrawResult drawResult)
+            FoilDrawResult drawResult,
+            FoilBendDirection majority)
         {
             string layerName = string.IsNullOrWhiteSpace(settings.StepLayerName)
                 ? "_mss.buocchan"
@@ -238,7 +240,7 @@ namespace AUTOCAD_COMMANDS
                         textHeight * 0.3);
                     marker.SetDatabaseDefaults(db);
                     marker.LayerId = stepLayerId;
-                    ApplyBendColor(marker, step.Step.FormedBend.Direction, settings);
+                    ApplyBendColor(marker, step.Step.FormedBend.Direction, majority, settings);
 
                     space.AppendEntity(marker);
                     tr.AddNewlyCreatedDBObject(marker, true);
@@ -377,8 +379,19 @@ namespace AUTOCAD_COMMANDS
         /// Ap mau theo huong chan. Mac dinh: UP = ByLayer, DOWN = ACI 8 (xam chuan cua AutoCAD).
         /// Dung ACI chu khong dung RGB de dong bo voi cach lam mau hien tai cua project.
         /// </summary>
-        private static void ApplyBendColor(Entity entity, FoilBendDirection direction, FoilSettings settings)
+        private static void ApplyBendColor(
+            Entity entity, FoilBendDirection direction, FoilBendDirection majority, FoilSettings settings)
         {
+            // To theo so luong: huong chan NHIEU = DO, huong chan IT = XAM.
+            if (settings.ColorByBendCount)
+            {
+                short aci = (short)(direction == majority
+                    ? FoilSettings.MajorityBendColorIndex
+                    : FoilSettings.MinorityBendColorIndex);
+                entity.Color = Color.FromColorIndex(ColorMethod.ByAci, aci);
+                return;
+            }
+
             FoilColorMode mode = direction == FoilBendDirection.Up
                 ? settings.BendUpColorMode
                 : settings.BendDownColorMode;

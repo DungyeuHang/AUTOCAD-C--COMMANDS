@@ -24,7 +24,9 @@ namespace AUTOCAD_COMMANDS
         private NumericUpDown _numThickness;
         private NumericUpDown _numRadius;
         private CheckBox _chkCompensateThickness;
-        private CheckBox _chkInvertOffsetSide;
+        private FlowLayoutPanel _pnlBlankSize;
+        private RadioButton _rbSmallerBlank;
+        private RadioButton _rbLargerBlank;
         private Label _lblDimensionPreview;
 
         private RadioButton _rbCustom;
@@ -54,6 +56,7 @@ namespace AUTOCAD_COMMANDS
         private ComboBox _cboDownColorMode;
         private NumericUpDown _numDownColor;
         private ComboBox _cboBendLineMode;
+        private CheckBox _chkColorByCount;
 
         private CheckBox _chkDrawSteps;
         private ComboBox _cboSequenceOrder;
@@ -209,16 +212,34 @@ namespace AUTOCAD_COMMANDS
             };
             _chkCompensateThickness.CheckedChanged += (s, e) =>
             {
-                _chkInvertOffsetSide.Enabled = _chkCompensateThickness.Checked;
+                _pnlBlankSize.Enabled = _chkCompensateThickness.Checked;
                 UpdatePreviewLabels();
             };
 
-            _chkInvertOffsetSide = new CheckBox
+            // Thay cho o tick "Dao nguoc phia offset": chuong trinh tinh CA HAI phia roi chon
+            // theo kich thuoc phoi nguoi dung muon.
+            _rbSmallerBlank = new RadioButton
             {
-                Text = "     Dao nguoc phia offset  -  tick neu tool bu NHAM phia",
+                Text = "Chon phoi NHO hon",
+                AutoSize = true,
+                Checked = true,
+                Margin = new Padding(3, 3, 20, 3)
+            };
+            _rbLargerBlank = new RadioButton
+            {
+                Text = "Chon phoi LON hon",
                 AutoSize = true
             };
-            _chkInvertOffsetSide.CheckedChanged += (s, e) => UpdatePreviewLabels();
+
+            _pnlBlankSize = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Margin = new Padding(20, 0, 3, 3)
+            };
+            _pnlBlankSize.Controls.Add(_rbSmallerBlank);
+            _pnlBlankSize.Controls.Add(_rbLargerBlank);
 
             _lblDimensionPreview = new Label
             {
@@ -233,8 +254,8 @@ namespace AUTOCAD_COMMANDS
 
             panel.Controls.Add(_chkCompensateThickness, 0, 3);
             panel.SetColumnSpan(_chkCompensateThickness, 3);
-            panel.Controls.Add(_chkInvertOffsetSide, 0, 4);
-            panel.SetColumnSpan(_chkInvertOffsetSide, 3);
+            panel.Controls.Add(_pnlBlankSize, 0, 4);
+            panel.SetColumnSpan(_pnlBlankSize, 3);
             panel.Controls.Add(_lblDimensionPreview, 0, 5);
             panel.SetColumnSpan(_lblDimensionPreview, 3);
 
@@ -369,13 +390,11 @@ namespace AUTOCAD_COMMANDS
 
             _cboUpColorMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             _cboUpColorMode.Items.AddRange(new object[] { "ByLayer", "Ma mau ACI" });
-            _cboUpColorMode.SelectedIndexChanged += (s, e) =>
-                _numUpColor.Enabled = _cboUpColorMode.SelectedIndex == 1;
+            _cboUpColorMode.SelectedIndexChanged += (s, e) => UpdateColorControlsEnabled();
 
             _cboDownColorMode = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
             _cboDownColorMode.Items.AddRange(new object[] { "ByLayer", "Ma mau ACI" });
-            _cboDownColorMode.SelectedIndexChanged += (s, e) =>
-                _numDownColor.Enabled = _cboDownColorMode.SelectedIndex == 1;
+            _cboDownColorMode.SelectedIndexChanged += (s, e) => UpdateColorControlsEnabled();
 
             _numUpColor = CreateNumeric(0m, 256m, 0, 1m);
             _numDownColor = CreateNumeric(0m, 256m, 0, 1m);
@@ -387,13 +406,22 @@ namespace AUTOCAD_COMMANDS
                 "2 duong (tiep tuyen)"
             });
 
+            _chkColorByCount = new CheckBox
+            {
+                Text = "Huong chan NHIEU duong = mau DO,  huong chan IT duong = mau XAM",
+                AutoSize = true
+            };
+            _chkColorByCount.CheckedChanged += (s, e) => UpdateColorControlsEnabled();
+
             AddField(panel, 0, "Layer duong chan:", _cboBendLayer, "tu tao neu chua co");
             AddField(panel, 1, "Layer bien phoi:", _cboOutlineLayer, "de trong = layer hien hanh");
-            AddField(panel, 2, "Mau chan LEN (UP):", _cboUpColorMode, string.Empty);
-            AddField(panel, 3, "   ma mau ACI (UP):", _numUpColor, string.Empty);
-            AddField(panel, 4, "Mau chan XUONG (DOWN):", _cboDownColorMode, string.Empty);
-            AddField(panel, 5, "   ma mau ACI (DOWN):", _numDownColor, "ACI 8 = xam chuan AutoCAD");
-            AddField(panel, 6, "Cach ve duong chan:", _cboBendLineMode, string.Empty);
+            panel.Controls.Add(_chkColorByCount, 0, 2);
+            panel.SetColumnSpan(_chkColorByCount, 3);
+            AddField(panel, 3, "Mau chan LEN (UP):", _cboUpColorMode, string.Empty);
+            AddField(panel, 4, "   ma mau ACI (UP):", _numUpColor, string.Empty);
+            AddField(panel, 5, "Mau chan XUONG (DOWN):", _cboDownColorMode, string.Empty);
+            AddField(panel, 6, "   ma mau ACI (DOWN):", _numDownColor, "ACI 8 = xam chuan AutoCAD");
+            AddField(panel, 7, "Cach ve duong chan:", _cboBendLineMode, string.Empty);
 
             group.Controls.Add(panel);
             return group;
@@ -476,6 +504,22 @@ namespace AUTOCAD_COMMANDS
             return group;
         }
 
+        /// <summary>To theo so luong thi khoa cac o mau UP/DOWN (khong dung den).</summary>
+        private void UpdateColorControlsEnabled()
+        {
+            // Form dang dung dan: cac control chua tao xong.
+            if (_chkColorByCount == null || _numUpColor == null || _numDownColor == null)
+            {
+                return;
+            }
+
+            bool manual = !_chkColorByCount.Checked;
+            _cboUpColorMode.Enabled = manual;
+            _cboDownColorMode.Enabled = manual;
+            _numUpColor.Enabled = manual && _cboUpColorMode.SelectedIndex == 1;
+            _numDownColor.Enabled = manual && _cboDownColorMode.SelectedIndex == 1;
+        }
+
         private void UpdateStepGroupEnabled()
         {
             bool on = _chkDrawSteps.Checked;
@@ -545,9 +589,9 @@ namespace AUTOCAD_COMMANDS
             _numRadius.Value = ToDecimal(_settings.InsideRadius, _numRadius);
             _chkCompensateThickness.Checked =
                 _settings.ThicknessCompensation != FoilThicknessCompensationMode.None;
-            _chkInvertOffsetSide.Checked =
-                _settings.ThicknessCompensation == FoilThicknessCompensationMode.TurnRight;
-            _chkInvertOffsetSide.Enabled = _chkCompensateThickness.Checked;
+            _rbLargerBlank.Checked = _settings.BlankSizePreference == FoilBlankSizePreference.Larger;
+            _rbSmallerBlank.Checked = !_rbLargerBlank.Checked;
+            _pnlBlankSize.Enabled = _chkCompensateThickness.Checked;
 
             switch (_settings.Method)
             {
@@ -569,8 +613,8 @@ namespace AUTOCAD_COMMANDS
             _cboDownColorMode.SelectedIndex = _settings.BendDownColorMode == FoilColorMode.ByLayer ? 0 : 1;
             _numUpColor.Value = ToDecimal(_settings.BendUpColorIndex, _numUpColor);
             _numDownColor.Value = ToDecimal(_settings.BendDownColorIndex, _numDownColor);
-            _numUpColor.Enabled = _cboUpColorMode.SelectedIndex == 1;
-            _numDownColor.Enabled = _cboDownColorMode.SelectedIndex == 1;
+            _chkColorByCount.Checked = _settings.ColorByBendCount;
+            UpdateColorControlsEnabled();
 
             _cboBendLineMode.SelectedIndex =
                 _settings.BendLineMode == FoilBendLineMode.SingleCenterLine ? 0 : 1;
@@ -605,20 +649,23 @@ namespace AUTOCAD_COMMANDS
             _settings.BlankLength = (double)_numBlankLength.Value;
             _settings.Thickness = (double)_numThickness.Value;
             _settings.InsideRadius = (double)_numRadius.Value;
-            // Hai o tick anh xa sang che do bu be day:
-            //   khong tick          -> None
-            //   tick, khong dao     -> BendsUp
-            //   tick, co dao        -> BendsDown
+            // O tick + lua chon NHO / LON:
+            //   khong tick -> None
+            //   tick       -> bu MOT PHIA; lenh tinh ca TurnLeft va TurnRight roi chon phoi
+            //                 NHO hon / LON hon theo BlankSizePreference.
             if (!_chkCompensateThickness.Checked)
             {
                 _settings.ThicknessCompensation = FoilThicknessCompensationMode.None;
             }
-            else
+            else if (_settings.ThicknessCompensation != FoilThicknessCompensationMode.TurnLeft &&
+                     _settings.ThicknessCompensation != FoilThicknessCompensationMode.TurnRight)
             {
-                _settings.ThicknessCompensation = _chkInvertOffsetSide.Checked
-                    ? FoilThicknessCompensationMode.TurnRight
-                    : FoilThicknessCompensationMode.TurnLeft;
+                _settings.ThicknessCompensation = FoilThicknessCompensationMode.TurnLeft;
             }
+
+            _settings.BlankSizePreference = _rbLargerBlank.Checked
+                ? FoilBlankSizePreference.Larger
+                : FoilBlankSizePreference.Smaller;
 
             if (_rbBendDeduction.Checked) _settings.Method = FoilBendMethod.BendDeductionKFactor;
             else if (_rbBendAllowance.Checked) _settings.Method = FoilBendMethod.BendAllowanceKFactor;
@@ -641,6 +688,7 @@ namespace AUTOCAD_COMMANDS
                 ? FoilColorMode.AciIndex : FoilColorMode.ByLayer;
             _settings.BendUpColorIndex = (int)_numUpColor.Value;
             _settings.BendDownColorIndex = (int)_numDownColor.Value;
+            _settings.ColorByBendCount = _chkColorByCount.Checked;
 
             _settings.BendLineMode = _cboBendLineMode.SelectedIndex == 1
                 ? FoilBendLineMode.TangentPair : FoilBendLineMode.SingleCenterLine;

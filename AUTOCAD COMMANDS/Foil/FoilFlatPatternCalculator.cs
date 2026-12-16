@@ -214,6 +214,64 @@ namespace AUTOCAD_COMMANDS
         }
 
         /// <summary>
+        /// Bu MOT PHIA: tinh CA HAI phia (TurnLeft, TurnRight - cong thuc giu nguyen) roi chon
+        /// phuong an cho phoi NHO hon hoac LON hon theo y nguoi dung.
+        ///
+        /// Thu tu so sanh:
+        ///   1. Chieu rong phoi.
+        ///   2. Neu bang nhau: vi tri duong chan dau tien.
+        /// Phuong an khong tinh duoc bi loai; neu ca hai deu loi thi tra ve ket qua TurnLeft
+        /// (giu nguyen thong bao loi nhu truoc).
+        /// </summary>
+        public static FoilFlatPatternResult ChooseOneSide(
+            Func<FoilThicknessCompensationMode, FoilFlatPatternResult> compute,
+            FoilBlankSizePreference preference)
+        {
+            FoilFlatPatternResult left = compute(FoilThicknessCompensationMode.TurnLeft);
+            FoilFlatPatternResult right = compute(FoilThicknessCompensationMode.TurnRight);
+
+            bool leftOk = left != null && left.IsUsable;
+            bool rightOk = right != null && right.IsUsable;
+
+            if (!leftOk && !rightOk) return left ?? right;
+            if (!leftOk) return right;
+            if (!rightOk) return left;
+
+            int cmp = CompareBlankSize(left, right);
+            if (preference == FoilBlankSizePreference.Larger)
+            {
+                return cmp >= 0 ? left : right;
+            }
+
+            return cmp <= 0 ? left : right;
+        }
+
+        /// <summary>
+        /// &lt; 0 neu a cho phoi nho hon b, &gt; 0 neu lon hon, 0 neu nhu nhau.
+        /// So chieu rong phoi truoc, bang nhau thi so vi tri duong chan dau tien.
+        /// </summary>
+        public static int CompareBlankSize(FoilFlatPatternResult a, FoilFlatPatternResult b)
+        {
+            const double tol = 1e-6;
+
+            double dw = a.BlankWidth - b.BlankWidth;
+            if (Math.Abs(dw) > tol)
+            {
+                return dw < 0.0 ? -1 : 1;
+            }
+
+            double firstA = a.Bends.Count > 0 ? a.Bends[0].FlatPosition : 0.0;
+            double firstB = b.Bends.Count > 0 ? b.Bends[0].FlatPosition : 0.0;
+            double df = firstA - firstB;
+            if (Math.Abs(df) > tol)
+            {
+                return df < 0.0 ? -1 : 1;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
         /// Luong cong them tai GOC LOM de di tu duong bao ngoai ra DUONG CHAN THAT,
         /// tinh cho MOT dau canh:
         ///     offset = T * tan(alpha / 2)

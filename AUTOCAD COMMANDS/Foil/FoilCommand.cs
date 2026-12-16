@@ -121,9 +121,44 @@ namespace AUTOCAD_COMMANDS
             FoilProfileAnalysis analysis = FoilProfileAnalyzer.Analyze(readResult.Profile, settings);
             analysis.Notes.InsertRange(0, readResult.Notes);
 
-            IFoilBendStrategy strategy = FoilStrategyFactory.Create(settings, bendTable);
-            FoilFlatPatternResult result =
-                FoilFlatPatternCalculator.Calculate(analysis, settings, strategy);
+            // Tinh lai tu dau voi mot che do bu be day khac. Dung cho ca viec chon phoi
+            // NHO / LON luc dau lan bang ket qua ben duoi.
+            FoilBendTable tableForRecompute = bendTable;
+            Func<FoilThicknessCompensationMode, FoilFlatPatternResult> recompute =
+                delegate (FoilThicknessCompensationMode mode)
+                {
+                    FoilSettings variant = settings.Clone();
+                    variant.ThicknessCompensation = mode;
+
+                    FoilProfileAnalysis variantAnalysis =
+                        FoilProfileAnalyzer.Analyze(readResult.Profile, variant);
+                    variantAnalysis.Notes.InsertRange(0, readResult.Notes);
+
+                    return FoilFlatPatternCalculator.Calculate(
+                        variantAnalysis,
+                        variant,
+                        FoilStrategyFactory.Create(variant, tableForRecompute));
+                };
+
+            FoilFlatPatternResult result;
+            if (settings.ThicknessCompensation == FoilThicknessCompensationMode.TurnLeft ||
+                settings.ThicknessCompensation == FoilThicknessCompensationMode.TurnRight)
+            {
+                // Bu MOT PHIA: tinh ca hai phia (cong thuc giu nguyen) roi chon phoi
+                // NHO hon / LON hon theo lua chon cua nguoi dung.
+                result = FoilFlatPatternCalculator.ChooseOneSide(
+                    recompute, settings.BlankSizePreference);
+            }
+            else
+            {
+                IFoilBendStrategy strategy = FoilStrategyFactory.Create(settings, bendTable);
+                result = FoilFlatPatternCalculator.Calculate(analysis, settings, strategy);
+            }
+
+            if (result.Settings != null)
+            {
+                settings = result.Settings;
+            }
 
             if (result.HasErrors)
             {
@@ -146,22 +181,6 @@ namespace AUTOCAD_COMMANDS
             // Cho phep doi che do bu be day ngay tren bang ket qua: form goi lai ham nay de
             // tinh lai tu dau voi che do khac, nho vay nguoi dung thay ngay con so cua ca
             // 4 phuong an va chon dung, khong phai chay lai lenh.
-            FoilBendTable tableForRecompute = bendTable;
-            Func<FoilThicknessCompensationMode, FoilFlatPatternResult> recompute =
-                delegate (FoilThicknessCompensationMode mode)
-                {
-                    FoilSettings variant = settings.Clone();
-                    variant.ThicknessCompensation = mode;
-
-                    FoilProfileAnalysis variantAnalysis =
-                        FoilProfileAnalyzer.Analyze(readResult.Profile, variant);
-
-                    return FoilFlatPatternCalculator.Calculate(
-                        variantAnalysis,
-                        variant,
-                        FoilStrategyFactory.Create(variant, tableForRecompute));
-                };
-
             using (FoilResultForm resultForm = new FoilResultForm(
                 result, analysis.NormalizedProfile ?? readResult.Profile, recompute))
             {
@@ -326,7 +345,7 @@ namespace AUTOCAD_COMMANDS
                 ed.WriteMessage(string.Format(
                     ci,
                     "\n Bu be day       : {0} duong chan (goc lom) da duoc cong be day." +
-                    "\n                   Neu bu nham phia, chay lai va tick \"Dao nguoc phia offset\".",
+                    "\n                   Neu chua dung y, chay lai va doi \"Phoi NHO hon / Phoi LON hon\".",
                     drawResult.CompensatedCount));
             }
 

@@ -86,6 +86,24 @@ namespace AUTOCAD_COMMANDS
         AllBends = 3
     }
 
+    /// <summary>
+    /// Thay cho o tick "Dao nguoc phia offset" cu. Khi bu be day MOT PHIA, chuong trinh tinh
+    /// CA HAI phia (TurnLeft va TurnRight - giu nguyen cong thuc cu) roi chon phuong an theo
+    /// kich thuoc phoi ma nguoi dung muon. Nguoi dung khong can biet phia nao la "A" hay "B",
+    /// chi can biet minh muon phoi NHO hay phoi LON.
+    ///
+    /// So sanh theo chieu rong phoi; neu hai phuong an bang nhau thi so tiep vi tri duong chan
+    /// dau tien.
+    /// </summary>
+    public enum FoilBlankSizePreference
+    {
+        /// <summary>Chon phuong an cho phoi NHO hon (mac dinh - bien dang don gian).</summary>
+        Smaller = 0,
+
+        /// <summary>Chon phuong an cho phoi LON hon.</summary>
+        Larger = 1
+    }
+
     public enum FoilColorMode
     {
         ByLayer = 0,
@@ -120,6 +138,13 @@ namespace AUTOCAD_COMMANDS
         /// </summary>
         public FoilThicknessCompensationMode ThicknessCompensation { get; set; }
             = FoilThicknessCompensationMode.TurnLeft;
+
+        /// <summary>
+        /// Khi bu MOT PHIA (TurnLeft / TurnRight): chon phia cho phoi nho hon hay lon hon.
+        /// Xem FoilBlankSizePreference.
+        /// </summary>
+        public FoilBlankSizePreference BlankSizePreference { get; set; }
+            = FoilBlankSizePreference.Smaller;
 
         // ---------- Phuong phap tinh ----------
 
@@ -177,6 +202,16 @@ namespace AUTOCAD_COMMANDS
         public int BendDownColorIndex { get; set; } = 8;
 
         public FoilBendLineMode BendLineMode { get; set; } = FoilBendLineMode.SingleCenterLine;
+
+        /// <summary>
+        /// To mau theo SO LUONG: huong chan co NHIEU duong hon = DO (ACI 1), huong it hon =
+        /// XAM (ACI 8). Bat thi bo qua mau UP/DOWN ben tren.
+        /// </summary>
+        public bool ColorByBendCount { get; set; } = true;
+
+        public const int MajorityBendColorIndex = 1;
+
+        public const int MinorityBendColorIndex = 8;
 
         // ---------- Hinh cac buoc chan ----------
 
@@ -339,6 +374,7 @@ namespace AUTOCAD_COMMANDS
                 Thickness = this.Thickness,
                 InsideRadius = this.InsideRadius,
                 ThicknessCompensation = this.ThicknessCompensation,
+                BlankSizePreference = this.BlankSizePreference,
                 Method = this.Method,
                 KFactor = this.KFactor,
                 CustomFactor = this.CustomFactor,
@@ -357,6 +393,7 @@ namespace AUTOCAD_COMMANDS
                 BendDownColorMode = this.BendDownColorMode,
                 BendDownColorIndex = this.BendDownColorIndex,
                 BendLineMode = this.BendLineMode,
+                ColorByBendCount = this.ColorByBendCount,
                 DrawBendSteps = this.DrawBendSteps,
                 BendSequenceOrder = this.BendSequenceOrder,
                 StepLayerName = this.StepLayerName,

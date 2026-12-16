@@ -47,6 +47,26 @@ namespace AUTOCAD_COMMANDS
         public int BendCount { get { return Bends.Count; } }
 
         /// <summary>
+        /// Huong chan chiem DA SO (nhieu duong chan hon). Bang nhau thi lay UP.
+        /// Dung de to mau: huong chan NHIEU = DO, huong chan IT = XAM.
+        /// </summary>
+        public FoilBendDirection MajorityDirection
+        {
+            get
+            {
+                int up = 0;
+                int down = 0;
+                foreach (FoilBendInfo b in Bends)
+                {
+                    if (b.Direction == FoilBendDirection.Up) up++;
+                    else down++;
+                }
+
+                return down > up ? FoilBendDirection.Down : FoilBendDirection.Up;
+            }
+        }
+
+        /// <summary>
         /// Bang ket qua dang van ban, dung cho form ket qua va cho dong lenh.
         /// </summary>
         public string FormatReport()
